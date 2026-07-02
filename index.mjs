@@ -20,6 +20,7 @@ const startTime = Date.now();
 
 // ---------- 配置读写 ----------
 function normalizeConfig(config) {
+  // 处理列表字段（逗号分隔转字符串）
   const fields = ['muteUsers', 'whitelistGroups', 'blacklistGroups'];
   fields.forEach(field => {
     if (typeof config[field] === 'string') {
@@ -28,7 +29,15 @@ function normalizeConfig(config) {
       config[field] = '';
     }
   });
-  if (typeof config.muteDuration !== 'number' || config.muteDuration < 0) {
+
+  // 处理禁言时长：兼容字符串和数字
+  let duration = config.muteDuration;
+  if (typeof duration === 'string') {
+    duration = parseFloat(duration);
+  }
+  if (typeof duration === 'number' && !isNaN(duration) && duration >= 0) {
+    config.muteDuration = duration;
+  } else {
     config.muteDuration = DEFAULT_CONFIG.muteDuration;
   }
 }
