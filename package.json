@@ -1,0 +1,18 @@
+{
+  "name": "napcat-plugin-mute-list",
+  "plugin": "禁言列表",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.mjs",
+  "description": "NapCat 禁言列表插件，自动禁言指定用户，支持群白名单/黑名单过滤，可自定义禁言时长（默认120秒）",
+  "author": "星陨",
+  "dependencies": {
+    "napcat-types": "0.0.16"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.1"
+  },
+  "scripts": {
+    "build": "vite build"
+  }
+}

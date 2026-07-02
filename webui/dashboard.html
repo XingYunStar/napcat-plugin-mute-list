@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>禁言列表仪表盘</title>
+  <style>
+    :root {
+      --bg-primary: rgba(255,255,255,0.4);
+      --bg-card: rgba(255,255,255,0.5);
+      --bg-item: rgba(0,0,0,0.03);
+      --text-primary: #1a1a1a;
+      --text-secondary: #666;
+      --text-muted: #999;
+      --border-color: rgba(0,0,0,0.06);
+      --accent: #52525b;
+      --success: #17c964;
+      --danger: #f31260;
+      --radius: 10px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-primary: rgba(0,0,0,0.2);
+        --bg-card: rgba(255,255,255,0.05);
+        --bg-item: rgba(255,255,255,0.05);
+        --text-primary: #f5f5f5;
+        --text-secondary: #a1a1a1;
+        --text-muted: #666;
+        --border-color: rgba(255,255,255,0.1);
+        --accent: #818cf8;
+      }
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: transparent; padding: 16px; color: var(--text-primary);
+    }
+    .container { max-width: 800px; margin: 0 auto; }
+    .card {
+      background: var(--bg-card); backdrop-filter: blur(10px); border-radius: 14px;
+      padding: 20px; margin-bottom: 16px; border: 1px solid var(--border-color);
+    }
+    h2 { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px,1fr)); gap: 10px; margin-bottom: 10px; }
+    .stat {
+      background: var(--bg-item); border-radius: var(--radius); padding: 12px; text-align: center;
+      border:1px solid var(--border-color);
+    }
+    .stat .label { font-size: 11px; color: var(--text-muted); }
+    .stat .value { font-size: 16px; font-weight: 600; color: var(--accent); }
+    .form-group { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; }
+    .form-group label { width: 150px; font-size: 13px; color: var(--text-secondary); }
+    .form-group input, .form-group select {
+      flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color);
+      background: var(--bg-item); color: var(--text-primary); font-size: 13px;
+      font-family: inherit; min-width: 200px;
+    }
+    .form-group input[type="checkbox"] { width: auto; flex: 0; margin-left: 0; min-width: auto; }
+    .form-group .checkbox-label { width: auto; margin-left: 6px; }
+    .btn {
+      padding: 8px 16px; border-radius: var(--radius); border: none; font-size: 13px;
+      font-weight: 500; cursor: pointer; transition: 0.2s; margin-right: 8px; color: white;
+    }
+    .btn-primary { background: var(--accent); }
+    .btn-primary:hover { opacity: 0.9; }
+    .btn-test { background: #6b7280; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+    .feedback { margin-top: 12px; padding: 10px; border-radius: var(--radius); font-size: 13px; }
+    .feedback.success { background: rgba(23,201,100,0.15); color: var(--success); border:1px solid rgba(23,201,100,0.3); }
+    .feedback.error { background: rgba(243,18,96,0.1); color: var(--danger); border:1px solid rgba(243,18,96,0.2); }
+    .hint { font-size: 12px; color: var(--text-muted); margin: 4px 0; }
+    .author { text-align: center; color: var(--text-muted); font-size: 12px; margin-top: 16px; }
+    .author a { color: var(--accent); text-decoration: none; }
+    .mute-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .mute-tag { background: var(--bg-item); padding: 4px 10px; border-radius: 20px; font-size: 12px; border:1px solid var(--border-color); }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <h2>📊 运行状态</h2>
+    <div id="status-panel"><div class="stat"><div class="label">加载中...</div></div></div>
+  </div>
+
+  <div class="card">
+    <h2>⚙️ 禁言配置</h2>
+    <div id="settings-form"></div>
+    <div class="row" style="margin-top:16px">
+      <button class="btn btn-primary" onclick="saveSettings()">💾 保存设置</button>
+      <button class="btn btn-test" onclick="refreshAll()">🔄 刷新</button>
+    </div>
+    <div id="save-feedback"></div>
+    <div class="hint">💡 禁言用户列表支持逗号分隔多个QQ号；白名单优先级高于黑名单。</div>
+  </div>
+
+  <div class="author">
+    作者：星陨 · 交流群：<a href="https://bot.likefirefly.com" target="_blank">1046894467</a>
+  </div>
+</div>
+
+<script>
+// 根据当前页面路径提取插件名称
+const pathParts = window.location.pathname.split('/');
+const pluginName = pathParts[2] || '禁言列表';
+const apiBase = `/api/Plugin/ext/${pluginName}`;
+
+// ---------- Token 获取 ----------
+function getToken() {
+  const keys = ['token', 'access_token', 'napcat_token', 'webui_token'];
+  for (const key of keys) {
+    const tok = localStorage.getItem(key) || sessionStorage.getItem(key);
+    if (tok) return tok;
+  }
+  const params = new URLSearchParams(window.location.search);
+  const urlToken = params.get('token') || params.get('access_token');
+  if (urlToken) { localStorage.setItem('token', urlToken); return urlToken; }
+  return '';
+}
+const authToken = getToken();
+
+async function authFetch(endpoint, options = {}) {
+  const headers = options.headers || {};
+  if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+  if (options.method === 'POST' && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  return fetch(`${apiBase}${endpoint}`, { ...options, headers });
+}
+
+// ---------- 字段定义 ----------
+const fields = [
+  { key: 'enableMute', label: '总开关', type: 'boolean' },
+  { key: 'muteUsers', label: '禁言用户列表', type: 'text', placeholder: 'QQ号1,QQ号2', desc: '逗号分隔' },
+  { key: 'whitelistGroups', label: '群白名单', type: 'text', placeholder: '群号1,群号2', desc: '白名单优先' },
+  { key: 'blacklistGroups', label: '群黑名单', type: 'text', placeholder: '群号1,群号2', desc: '黑名单（白名单优先）' },
+  { key: 'muteDuration', label: '禁言时长（秒）', type: 'number', placeholder: '120', desc: '默认 120 秒' }
+];
+
+let currentConfig = {};
+
+// 加载状态
+async function loadStatus() {
+  try {
+    const data = await authFetch('/status').then(r => r.json());
+    if (data.code !== 0) throw new Error(data.message);
+    const s = data.data;
+    document.getElementById('status-panel').innerHTML = `
+      <div class="grid">
+        <div class="stat"><div class="label">插件名称</div><div class="value">${s.pluginName}</div></div>
+        <div class="stat"><div class="label">运行时长</div><div class="value" style="color: var(--success)">${s.uptime}</div></div>
+        <div class="stat"><div class="label">机器人 QQ</div><div class="value">${s.selfId || '未获取'}</div></div>
+        <div class="stat"><div class="label">平台</div><div class="value">${s.platform}</div></div>
+      </div>
+      <div style="margin-top:10px; font-size:13px; color: var(--text-secondary);">
+        <div>禁言用户：${(s.config.muteUsers || '').split(',').filter(Boolean).map(u => `<span class="mute-tag">${u}</span>`).join(' ') || '无'}</div>
+        <div style="margin-top:4px;">白名单群：${(s.config.whitelistGroups || '').split(',').filter(Boolean).map(g => `<span class="mute-tag">${g}</span>`).join(' ') || '无'}</div>
+        <div style="margin-top:4px;">黑名单群：${(s.config.blacklistGroups || '').split(',').filter(Boolean).map(g => `<span class="mute-tag">${g}</span>`).join(' ') || '无'}</div>
+      </div>
+    `;
+  } catch (e) {
+    document.getElementById('status-panel').innerHTML = `<div class="feedback error">状态加载失败: ${e.message}</div>`;
+  }
+}
+
+// 加载配置并渲染表单
+async function loadConfig() {
+  try {
+    const resp = await authFetch('/config');
+    const data = await resp.json();
+    if (data.code !== 0) throw new Error(data.message);
+    currentConfig = data.data;
+    renderForm(currentConfig);
+  } catch (e) {
+    document.getElementById('settings-form').innerHTML = `<div class="feedback error">配置加载失败: ${e.message}</div>`;
+  }
+}
+
+function renderForm(config) {
+  let html = '';
+  for (const f of fields) {
+    html += buildFieldHTML(f, config);
+  }
+  document.getElementById('settings-form').innerHTML = html;
+}
+
+function buildFieldHTML(field, config) {
+  const value = config[field.key];
+  const id = `cfg_${field.key}`;
+  let inputHtml = '';
+  if (field.type === 'boolean') {
+    const checked = value ? 'checked' : '';
+    inputHtml = `<input type="checkbox" id="${id}" ${checked}>`;
+  } else if (field.type === 'number') {
+    inputHtml = `<input type="number" id="${id}" value="${value || ''}" placeholder="${field.placeholder || ''}" step="1">`;
+  } else {
+    inputHtml = `<input type="text" id="${id}" value="${value || ''}" placeholder="${field.placeholder || ''}">`;
+  }
+  const desc = field.desc ? `<div class="hint">${field.desc}</div>` : '';
+  return `<div class="form-group">
+    <label for="${id}">${field.label}</label>
+    ${inputHtml}
+    ${desc}
+  </div>`;
+}
+
+function collectFormData() {
+  const data = {};
+  for (const f of fields) {
+    const el = document.getElementById(`cfg_${f.key}`);
+    if (!el) continue;
+    let value;
+    if (f.type === 'boolean') value = el.checked;
+    else if (f.type === 'number') value = el.value.trim() === '' ? undefined : parseFloat(el.value);
+    else value = el.value;
+    data[f.key] = value;
+  }
+  return data;
+}
+
+async function saveSettings() {
+  const fb = document.getElementById('save-feedback');
+  try {
+    const config = collectFormData();
+    const resp = await authFetch('/config', { method: 'POST', body: JSON.stringify(config) });
+    const json = await resp.json();
+    if (json.code !== 0) throw new Error(json.message);
+    fb.innerHTML = '<div class="feedback success">✅ 设置已保存</div>';
+    await loadConfig();
+    await loadStatus();
+  } catch (e) {
+    fb.innerHTML = `<div class="feedback error">❌ ${e.message}</div>`;
+  }
+}
+
+async function refreshAll() {
+  await loadStatus();
+  await loadConfig();
+}
+
+// 初始化
+refreshAll();
+setInterval(refreshAll, 60000);
+</script>
+</body>
+</html>
