@@ -73,15 +73,19 @@
     .author a { color: var(--accent); text-decoration: none; }
     .mute-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .mute-tag { background: var(--bg-item); padding: 4px 10px; border-radius: 20px; font-size: 12px; border:1px solid var(--border-color); }
+    hr { border: none; border-top: 1px solid var(--border-color); margin: 12px 0; }
+    .sub-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 8px 0 4px; }
   </style>
 </head>
 <body>
 <div class="container">
+  <!-- 状态卡片 -->
   <div class="card">
     <h2>📊 运行状态</h2>
     <div id="status-panel"><div class="stat"><div class="label">加载中...</div></div></div>
   </div>
 
+  <!-- 配置卡片 -->
   <div class="card">
     <h2>⚙️ 禁言配置</h2>
     <div id="settings-form"></div>
@@ -90,7 +94,7 @@
       <button class="btn btn-test" onclick="refreshAll()">🔄 刷新</button>
     </div>
     <div id="save-feedback"></div>
-    <div class="hint">💡 禁言用户列表支持逗号分隔多个QQ号；白名单优先级高于黑名单。</div>
+    <div class="hint">💡 禁言用户列表支持逗号分隔多个QQ号；白名单优先级高于黑名单；关联禁言会禁言上一条消息的发送者。</div>
   </div>
 
   <div class="author">
@@ -133,7 +137,10 @@ const fields = [
   { key: 'muteUsers', label: '禁言用户列表', type: 'text', placeholder: 'QQ号1,QQ号2', desc: '逗号分隔' },
   { key: 'whitelistGroups', label: '群白名单', type: 'text', placeholder: '群号1,群号2', desc: '白名单优先' },
   { key: 'blacklistGroups', label: '群黑名单', type: 'text', placeholder: '群号1,群号2', desc: '黑名单（白名单优先）' },
-  { key: 'muteDuration', label: '禁言时长（秒）', type: 'number', placeholder: '120', desc: '默认 120 秒' }
+  { key: 'muteDuration', label: '禁言时长（秒）', type: 'number', placeholder: '120', desc: '默认 120 秒' },
+  // 关联禁言
+  { key: 'enableAssociateMute', label: '启用关联禁言', type: 'boolean', desc: '禁言上一条消息发送者（连坐）' },
+  { key: 'associateMuteDuration', label: '关联禁言时长（秒）', type: 'number', placeholder: '120', desc: '默认与主禁言时长一致' }
 ];
 
 let currentConfig = {};
@@ -152,9 +159,10 @@ async function loadStatus() {
         <div class="stat"><div class="label">平台</div><div class="value">${s.platform}</div></div>
       </div>
       <div style="margin-top:10px; font-size:13px; color: var(--text-secondary);">
-        <div>禁言用户：${(s.config.muteUsers || '').split(',').filter(Boolean).map(u => `<span class="mute-tag">${u}</span>`).join(' ') || '无'}</div>
-        <div style="margin-top:4px;">白名单群：${(s.config.whitelistGroups || '').split(',').filter(Boolean).map(g => `<span class="mute-tag">${g}</span>`).join(' ') || '无'}</div>
-        <div style="margin-top:4px;">黑名单群：${(s.config.blacklistGroups || '').split(',').filter(Boolean).map(g => `<span class="mute-tag">${g}</span>`).join(' ') || '无'}</div>
+        <div>🔇 禁言用户：${(s.config.muteUsers || '').split(',').filter(Boolean).map(u => `<span class="mute-tag">${u}</span>`).join(' ') || '无'}</div>
+        <div style="margin-top:4px;">📋 白名单群：${(s.config.whitelistGroups || '').split(',').filter(Boolean).map(g => `<span class="mute-tag">${g}</span>`).join(' ') || '无'}</div>
+        <div style="margin-top:4px;">🚫 黑名单群：${(s.config.blacklistGroups || '').split(',').filter(Boolean).map(g => `<span class="mute-tag">${g}</span>`).join(' ') || '无'}</div>
+        <div style="margin-top:4px;">🔗 关联禁言：${s.config.enableAssociateMute ? '✅ 已启用（' + (s.config.associateMuteDuration || s.config.muteDuration) + '秒）' : '❌ 未启用'}</div>
       </div>
     `;
   } catch (e) {
@@ -191,7 +199,7 @@ function buildFieldHTML(field, config) {
     const checked = value ? 'checked' : '';
     inputHtml = `<input type="checkbox" id="${id}" ${checked}>`;
   } else if (field.type === 'number') {
-    inputHtml = `<input type="number" id="${id}" value="${value || ''}" placeholder="${field.placeholder || ''}" step="1">`;
+    inputHtml = `<input type="number" id="${id}" value="${value ?? ''}" placeholder="${field.placeholder || ''}" step="1">`;
   } else {
     inputHtml = `<input type="text" id="${id}" value="${value || ''}" placeholder="${field.placeholder || ''}">`;
   }
@@ -209,9 +217,14 @@ function collectFormData() {
     const el = document.getElementById(`cfg_${f.key}`);
     if (!el) continue;
     let value;
-    if (f.type === 'boolean') value = el.checked;
-    else if (f.type === 'number') value = el.value.trim() === '' ? undefined : parseFloat(el.value);
-    else value = el.value;
+    if (f.type === 'boolean') {
+      value = el.checked;
+    } else if (f.type === 'number') {
+      const raw = el.value.trim();
+      value = raw === '' ? undefined : Number(raw);
+    } else {
+      value = el.value;
+    }
     data[f.key] = value;
   }
   return data;
